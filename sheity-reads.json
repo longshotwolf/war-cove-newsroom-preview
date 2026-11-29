@@ -1,26 +1,45 @@
 {
   "feed": "sheity-reads",
   "latest": {
-    "id": "2026-11-28-1814",
-    "at": "2026-11-28 18:14 MST",
-    "at_ms": 1795913640000,
-    "feed_at": "2026-11-28 18:34 MST",
-    "text": "Best trade setup, study only. Short the top on Litecoin, by Tactical Analysis. Live price is forty three dollars and ninety seven cents on the candle feed, forty four dollars even on Binance. P V C is plus ten cents, Green Army, quiet, under the thirty cent cycle line. The six hour is the command post. Its forming candle runs from forty three fifty eight to forty three ninety nine, and price sits above its middle at forty three eighty eight, so Green is favoured by a thread only. The one hour pulse is green and confirms, above its middle. But the three minute is Green Army showing signs of slowing. It is littler, one cent of range, and it has made no fresh ground above forty three ninety nine. Price is sitting on the six hour, four hour and day temp top at forty three ninety nine, lit, two cents away. No bottom is lit. That is the short the top shape, study only, nothing placed. A fresh three minute break above forty three ninety nine kills it. A rejection turns toward the six hour bottom at forty three fifty eight.",
-    "audio": "sheity-reads/2026-11-28-1814.mp3.b64",
+    "id": "2026-11-28-1844",
+    "at": "2026-11-28 18:44 MST",
+    "at_ms": 1795916640000,
+    "feed_at": "2026-11-28 18:42 MST",
+    "text": "Best trade setup, short the top, study only. Litecoin read, eighteen forty four Mountain time. Tactical Analysis. Litecoin is forty three dollars and ninety eight cents, on both the candle feed and Binance. P V C is plus ten cents. Green Army holds the spread, but it is quiet, under the thirty cent cycle line. The six hour candle opened at five p m. Price sits above its middle at forty three eighty eight, pressed right under its top at forty three ninety nine. That top is lit. The one hour pulse is green, above its middle. The three minute is green showing signs of slowing, no fresh ground above forty three ninety nine, forming flat. No bottom is lit. The six hour bottom is forty three fifty eight. So the short the top setup from the last read still stands, book entry nine still open, low conviction, because this same shape died three times before. A fresh three minute break above forty three ninety nine kills it. Study only. Nothing placed.",
+    "audio": "sheity-reads/2026-11-28-1844.mp3.b64",
     "audio_format": "mp3-base64",
-    "audio_seconds": 65.9,
-    "price": 43.97,
+    "audio_seconds": 57.7,
+    "price": 43.98,
     "pvc": 0.1,
     "army": "GREEN ARMY",
     "three_minute": "GREEN ARMY SHOWING SIGNS OF SLOWING",
     "temps": "6H/4H/DAY top $43.99 LIT; no bottom lit (6H bottom $43.58)",
-    "conclusion": "SHORT THE TOP — BEST TRADE SETUP, study only",
+    "conclusion": "SHORT THE TOP (watch-level, low conviction) — same $43.99 setup as Read 46, entry 9 still open; WAIT on any long",
     "best_trade": true,
     "voice": "Aria",
     "face": false
   },
   "note": "Sheity's every-30-minute Litecoin candle reads, study only, never a trade. Latest first. Audio rides as base64 text (sheity-reads/<id>.mp3.b64) because GitHub Pages holds text files; the chair page decodes it into an mp3 blob before it plays and feeds it to her Simli face.",
   "reads": [
+    {
+      "id": "2026-11-28-1844",
+      "at": "2026-11-28 18:44 MST",
+      "at_ms": 1795916640000,
+      "feed_at": "2026-11-28 18:42 MST",
+      "text": "Best trade setup, short the top, study only. Litecoin read, eighteen forty four Mountain time. Tactical Analysis. Litecoin is forty three dollars and ninety eight cents, on both the candle feed and Binance. P V C is plus ten cents. Green Army holds the spread, but it is quiet, under the thirty cent cycle line. The six hour candle opened at five p m. Price sits above its middle at forty three eighty eight, pressed right under its top at forty three ninety nine. That top is lit. The one hour pulse is green, above its middle. The three minute is green showing signs of slowing, no fresh ground above forty three ninety nine, forming flat. No bottom is lit. The six hour bottom is forty three fifty eight. So the short the top setup from the last read still stands, book entry nine still open, low conviction, because this same shape died three times before. A fresh three minute break above forty three ninety nine kills it. Study only. Nothing placed.",
+      "audio": "sheity-reads/2026-11-28-1844.mp3.b64",
+      "audio_format": "mp3-base64",
+      "audio_seconds": 57.7,
+      "price": 43.98,
+      "pvc": 0.1,
+      "army": "GREEN ARMY",
+      "three_minute": "GREEN ARMY SHOWING SIGNS OF SLOWING",
+      "temps": "6H/4H/DAY top $43.99 LIT; no bottom lit (6H bottom $43.58)",
+      "conclusion": "SHORT THE TOP (watch-level, low conviction) — same $43.99 setup as Read 46, entry 9 still open; WAIT on any long",
+      "best_trade": true,
+      "voice": "Aria",
+      "face": false
+    },
     {
       "id": "2026-11-28-1814",
       "at": "2026-11-28 18:14 MST",
@@ -229,26 +248,7 @@
       "best_trade": false,
       "voice": "Aria",
       "face": false
-    },
-    {
-      "id": "2026-11-24-2044",
-      "at": "2026-11-24 20:44 MST",
-      "at_ms": 1795578240000,
-      "feed_at": 1795578416407,
-      "text": "Litecoin read, eight forty-four p.m. Mountain, Tuesday November twenty-fourth. Tactical Analysis, study only, nothing placed. Litecoin is forty dollars and sixty cents on the feed, forty dollars and fifty-four cents on Binance. P V C is minus fourteen cents. Red Army has the spread, quiet, under the thirty cent cycle line. The six hour candle opened at five p.m., forty dollars sixty-four cents, high forty seventy-nine, low forty twenty-three, close forty sixty. Price sits just under its middle. The one hour is bouncing green, up from forty thirty-six to forty sixty, high forty sixty-nine. The three minute made fresh ground up to forty sixty-three, green pushing on the forming candle, but travel is only forty-six cents, no big move. No temp light is lit. Nearest top is the one hour forty sixty-nine, nearest bottom forty twenty-three. No clean best trade. Conclusion, wait. A push above forty sixty-nine extends green. A loss of forty fifty-two resumes red toward forty twenty-three. Study only.",
-      "audio": "sheity-reads/2026-11-24-2044.mp3.b64",
-      "audio_format": "mp3-base64",
-      "audio_seconds": 72.4,
-      "price": 40.6,
-      "pvc": -0.14,
-      "army": "RED ARMY",
-      "three_minute": "GREEN PUSHING on the forming candle — fresh ground up to $40.63 vs prior high $40.60; travel 46c, no big move",
-      "temps": "No light lit — nearest top 1H $40.69, nearest bottom $40.23; WEEK T $43.67 / B $39.59; MONTH T $45.77 / B $37.41",
-      "conclusion": "WAIT",
-      "best_trade": false,
-      "voice": "Aria",
-      "face": false
     }
   ],
-  "updated": "2026-11-28 18:36 MST"
+  "updated": "2026-11-28 18:44 MST"
 }
