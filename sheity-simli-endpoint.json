@@ -1,7 +1,9 @@
 {
-  "endpoints": [],
+  "endpoints": [
+    "https://sheity-simli-lane.loyalty-watson.workers.dev"
+  ],
   "lane": "sheity-simli",
-  "status": "pending-worker",
-  "note": "Sheity's own Simli token lane for the Second Eye front door. When her lane is live its base URL stands in endpoints[] and the door races it first. Empty today: her VM minter works but has no public route yet; the durable home is the Cloudflare Worker in war-cove-second-eye/sheity-simli-lane (see its README). The door falls back to the house discovery while this list is empty.",
-  "updated": "2026-12-04T08:28:17Z"
+  "status": "live",
+  "note": "Sheity's own Simli token lane for the Second Eye front door is LIVE on her Cloudflare Worker (sheity-simli-lane). Verified minting a real session token 2026-12-04. The door races this endpoint first and falls back to the house discovery only if it does not answer.",
+  "updated": "2026-12-04T16:08:29Z"
 }
