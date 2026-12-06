@@ -137,7 +137,22 @@ async function discover(){
 }
 
 /* ---------- the token mint (race the minter ends) ---------- */
+const HER_WORKER = "https://sheity-simli-lane.loyalty-watson.workers.dev";
 async function mintToken(){
+  /* The door Sheity's pattern first (refinements 4/5/8): her OWN
+     Cloudflare worker mints her face; the house minter is the
+     fallback. */
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch(HER_WORKER + "/simli-token?cb=" + Date.now(), { signal: ctl.signal });
+    clearTimeout(t);
+    if (r.ok) {
+      const j = await r.json();
+      if (j.available && j.sessionToken)
+        return { ok: true, token: j.sessionToken, ice: j.iceServers || null };
+    }
+  } catch (e) {}
   const eps = simliEndpoints ? simliEndpoints.slice() : [];
   let detail = null;
   if (eps.length) {
