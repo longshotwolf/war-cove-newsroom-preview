@@ -1321,5 +1321,366 @@ setInterval(function(){if(ep){if(!viewed)send("/view");else send("/beat");}else 
 }catch(e){}})();
 </script>
 <!-- /WC-LINK-COUNTER -->
+<!-- ═══════════ SHEITY CHAT POP-UP — added Dec 6, 2026 ═══════════
+     The Warlord's refinements 1 + 10: she is ALREADY in OBS as
+     this newsroom page — so the chat pop-up lives HERE, in her
+     standing presenter page, not on a new page. When her chat
+     responder answers a Kick chat call, the answer lands on her
+     chat lane (queue.json + Aria mp3); this module polls that
+     lane, and on a fresh answer she POPS UP over her presenter
+     spot, speaks the answer through her Simli face, then
+     settles back. Idle = no pop-up; her desk presenter below is
+     untouched.
+     TOKEN PATTERN mirrors the door Sheity (her own build,
+     QC'd Dec 6, 2026): her face is minted FIRST through her
+     OWN Cloudflare Worker — sheity-simli-lane
+     (sheity-simli-lane.loyalty-watson.workers.dev/simli-token,
+     the same worker + face c027a6f6 the Second Eye door uses) —
+     and only if her lane misses does the house newsroom minter
+     (simli-endpoint.json) mint. The Simli key never touches
+     this page either way. -->
+<style>
+  #chatPop {
+    position: fixed; left: 16px; bottom: 16px; z-index: 60;
+    width: min(320px, 30vw); aspect-ratio: 3/4;
+    border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(29,255,157,.55);
+    box-shadow: 0 0 34px rgba(29,255,157,.35), 0 18px 50px rgba(0,0,0,.6);
+    background: #04120b;
+    opacity: 0; transform: translateY(14px);
+    transition: opacity .45s ease, transform .45s ease;
+    pointer-events: none;
+  }
+  #chatPop.on { opacity: 1; transform: translateY(0); }
+  #chatPop video, #chatPop img.still {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  #chatPop img.still { opacity: 0; transition: opacity .3s ease; }
+  #chatPop .cap {
+    position: absolute; left: 5%; right: 5%; bottom: 4%;
+    color: #eafff3; text-align: center;
+    font-size: clamp(12px, 1.35vw, 17px); font-weight: 700;
+    line-height: 1.3; text-shadow: 0 2px 10px rgba(0,0,0,.9);
+  }
+  #chatPop .cap .q {
+    display: block; font-size: .68em; font-weight: 600;
+    color: #9fe8bf; margin-bottom: .3em; letter-spacing: .04em;
+  }
+  #chatPop .tag {
+    position: absolute; top: 8px; left: 10px;
+    font-size: 10px; font-weight: 800; letter-spacing: .18em;
+    color: #04120b; background: #1dff9d; padding: 3px 8px;
+    border-radius: 999px;
+  }
+</style>
+<div id="chatPop" aria-hidden="true">
+  <img class="still" id="chatPopStill" src="sheity-face.webp" alt="">
+  <video id="chatPopLive" playsinline muted preload="none"></video>
+  <audio id="chatPopLiveAudio" muted></audio>
+  <div class="tag">SHEITY — LIVE FROM THE NEWSROOM</div>
+  <div class="cap" id="chatPopCap"></div>
+</div>
+<audio id="chatPopVoice"></audio>
+<script>
+(function(){
+  "use strict";
+  const HER_WORKER = "https://sheity-simli-lane.loyalty-watson.workers.dev";
+  const pop = document.getElementById('chatPop');
+  const liveVid = document.getElementById('chatPopLive');
+  const liveAud = document.getElementById('chatPopLiveAudio');
+  const still = document.getElementById('chatPopStill');
+  const cap = document.getElementById('chatPopCap');
+  const voiceEl = document.getElementById('chatPopVoice');
+  let SimliClient = null, LogLevel = null, sdkFailed = false;
+  let client = null, sessionOpen = false, connecting = false;
+  let sessionStartedAt = 0, voiceOnly = false, audioCtx = null;
+  let simliEndpoints = null, chatEndpoints = null;
+  const seen = new Set();
+  let primed = false, polling = false;
+  const queue = [];
+  let pumping = false, drainTimer = null;
+
+  async function fetchDoc(rel){
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(rel + "?cb=" + Date.now(), { signal: ctl.signal });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (e) { return null; }
+  }
+  function epsOf(j){
+    if (!j) return null;
+    const eps = (j.endpoints && j.endpoints.length) ? j.endpoints
+      : (j.endpoint ? [j.endpoint] : []);
+    return eps.length ? eps.map(u => String(u).replace(/\/+$/, "")) : null;
+  }
+  async function discover(){
+    const s = await fetchDoc("simli-endpoint.json");
+    const se = epsOf(s); if (se) simliEndpoints = se;
+    const c = await fetchDoc("sheity-chat-endpoint.json");
+    const ce = epsOf(c); if (ce) chatEndpoints = ce;
+  }
+  async function mintFrom(base){
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(base + "/simli-token?cb=" + Date.now(), { signal: ctl.signal });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      const j = await r.json();
+      if (j && j.available && j.sessionToken)
+        return { token: j.sessionToken, ice: j.iceServers || null };
+      return null;
+    } catch (e) { clearTimeout(t); return null; }
+  }
+  async function mintToken(){
+    /* Her own Cloudflare lane first — the door Sheity's pattern. */
+    const hers = await mintFrom(HER_WORKER);
+    if (hers) return { ok: true, ...hers };
+    const eps = simliEndpoints ? simliEndpoints.slice() : [];
+    for (const ep of eps) {
+      const got = await mintFrom(ep);
+      if (got) return { ok: true, ...got };
+    }
+    discover();
+    return { ok: false };
+  }
+  const DAY_BUDGET_S = 33 * 60;
+  const budget = { dayKey: null, daySeconds: 0 };
+  function nycDayKey(){
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York",
+      year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  }
+  function budgetLoad(){
+    try {
+      const b = JSON.parse(localStorage.getItem("sheity-chatpop-budget-v1") || "null");
+      budget.dayKey = nycDayKey();
+      budget.daySeconds = (b && b.dayKey === budget.dayKey) ? (+b.daySeconds || 0) : 0;
+    } catch (e) { budget.dayKey = nycDayKey(); budget.daySeconds = 0; }
+  }
+  function budgetAdd(secs){
+    if (nycDayKey() !== budget.dayKey) { budget.dayKey = nycDayKey(); budget.daySeconds = 0; }
+    budget.daySeconds += secs;
+    try { localStorage.setItem("sheity-chatpop-budget-v1", JSON.stringify(budget)); } catch (e) {}
+  }
+  function teardownClient(){
+    if (sessionOpen && sessionStartedAt) {
+      budgetAdd(Math.max(0, (Date.now() - sessionStartedAt) / 1000));
+      sessionStartedAt = 0;
+    }
+    const c = client; client = null; sessionOpen = false;
+    if (c) { try { c.stop().catch(() => {}); } catch (e) {} }
+    still.style.opacity = '0';
+  }
+  async function openSession(){
+    if (sessionOpen) return { ok: true };
+    if (connecting) return { ok: false, busy: true };
+    if (sdkFailed) return { ok: false };
+    budgetLoad();
+    if (budget.daySeconds >= DAY_BUDGET_S) return { ok: false };
+    connecting = true;
+    pop.classList.add('on');
+    still.style.opacity = '1';
+    const mint = await mintToken();
+    if (!mint.ok) {
+      connecting = false; still.style.opacity = '0';
+      if (!voiceOnly) pop.classList.remove('on');
+      return { ok: false };
+    }
+    liveVid.muted = true; liveAud.muted = true; liveAud.volume = 0;
+    for (const attempt of ["livekit", "p2p"]) {
+      let c = null;
+      try {
+        c = attempt === "p2p"
+          ? new SimliClient(mint.token, liveVid, liveAud,
+              (mint.ice && mint.ice.length) ? mint.ice : [{ urls: ["stun:stun.l.google.com:19302"] }],
+              LogLevel.ERROR, "p2p")
+          : new SimliClient(mint.token, liveVid, liveAud, null, LogLevel.ERROR, "livekit");
+      } catch (e) { continue; }
+      client = c;
+      let dropped = false;
+      c.on("error", () => { dropped = true; if (sessionOpen && client === c) teardownClient(); });
+      const landed = await new Promise(resolve => {
+        let done = false;
+        const finish = v => { if (!done) { done = true; resolve(v); } };
+        c.start().then(() => finish(true), () => finish(false));
+        setTimeout(() => {
+          if (liveVid.readyState >= 2 && liveVid.videoWidth > 0) finish(true);
+          else finish(false);
+        }, 25000);
+      });
+      if (landed && !dropped) {
+        sessionOpen = true; sessionStartedAt = Date.now(); connecting = false;
+        still.style.opacity = '0';
+        try { liveVid.play().catch(() => {}); } catch (e) {}
+        return { ok: true };
+      }
+      if (client === c) client = null;
+      try { await c.stop(); } catch (e) {}
+    }
+    connecting = false; still.style.opacity = '0';
+    return { ok: false };
+  }
+  let feedTimer = null;
+  function stopFeeding(){ if (feedTimer != null) { clearInterval(feedTimer); feedTimer = null; } }
+  function feedPCM(pcm){
+    return new Promise(resolve => {
+      if (!client || !sessionOpen) { resolve(); return; }
+      const CHUNK = 1600;
+      let offset = 0;
+      const send = () => {
+        const c = client;
+        if (!c || !sessionOpen) { stopFeeding(); resolve(); return; }
+        const end = Math.min(offset + CHUNK, pcm.length);
+        const slice = pcm.subarray(offset, end);
+        const bytes = new Uint8Array(slice.byteLength);
+        bytes.set(new Uint8Array(slice.buffer, slice.byteOffset, slice.byteLength));
+        try { c.sendAudioData(bytes); } catch (e) { stopFeeding(); resolve(); return; }
+        offset = end;
+        if (offset >= pcm.length) { stopFeeding(); resolve(); }
+      };
+      send();
+      feedTimer = setInterval(send, 100);
+    });
+  }
+  async function lineAudio(url){
+    if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) {} }
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const buf = await r.arrayBuffer();
+    const decoded = await audioCtx.decodeAudioData(buf.slice(0));
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
+    const src = off.createBufferSource();
+    src.buffer = decoded; src.connect(off.destination); src.start();
+    const rendered = await off.startRendering();
+    const data = rendered.getChannelData(0);
+    const pcm = new Int16Array(data.length);
+    for (let i = 0; i < data.length; i++)
+      pcm[i] = Math.max(-32767, Math.min(32767, Math.round(data[i] * 32767)));
+    return { pcm, blobUrl: URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" })) };
+  }
+  function playVoice(url){
+    return new Promise(resolve => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      voiceEl.onended = finish;
+      voiceEl.onerror = finish;
+      setTimeout(finish, 60000);
+      voiceEl.src = url;
+      const k = voiceEl.play();
+      if (k) k.catch(finish);
+    });
+  }
+  function scheduleDrain(){
+    if (drainTimer != null) clearTimeout(drainTimer);
+    drainTimer = setTimeout(() => {
+      drainTimer = null;
+      if (!queue.length && !pumping) {
+        teardownClient();
+        voiceOnly = false;
+        pop.classList.remove('on');
+        cap.innerHTML = "";
+      }
+    }, 5000);
+  }
+  async function speakItem(item, base){
+    cap.innerHTML = "";
+    const q = document.createElement('span');
+    q.className = 'q';
+    q.textContent = item.asker + " asked: " + (item.question || "");
+    cap.appendChild(q);
+    cap.appendChild(document.createTextNode(item.text));
+    pop.classList.add('on');
+    let got = null;
+    try { got = await lineAudio(base + "/audio/" + item.id + ".mp3"); } catch (e) { got = null; }
+    if (!got) { cap.innerHTML = ""; return; }
+    const fed = sessionOpen ? feedPCM(got.pcm) : Promise.resolve();
+    await Promise.all([fed, playVoice(got.blobUrl)]);
+    URL.revokeObjectURL(got.blobUrl);
+    cap.innerHTML = "";
+  }
+  async function pump(){
+    if (pumping) return;
+    pumping = true;
+    while (queue.length) {
+      const item = queue[0];
+      if (item.exp && Date.now() > item.exp) { queue.shift(); continue; }
+      if (!sessionOpen && !voiceOnly) {
+        const res = await openSession();
+        if (!res.ok && !res.busy) voiceOnly = true;
+        if (!res.ok && res.busy) break;
+      }
+      queue.shift();
+      await speakItem(item, item.base);
+    }
+    pumping = false;
+    scheduleDrain();
+  }
+  async function pollQueue(){
+    if (polling) return;
+    polling = true;
+    try {
+      const eps = chatEndpoints ? chatEndpoints.slice() : [];
+      if (!eps.length) { discover(); return; }
+      let win = null;
+      for (const ep of eps) {
+        try {
+          const ctl = new AbortController();
+          const t = setTimeout(() => ctl.abort(), 5000);
+          const r = await fetch(ep + "/queue.json?cb=" + Date.now(), { signal: ctl.signal });
+          clearTimeout(t);
+          if (!r.ok) continue;
+          const doc = await r.json();
+          if (doc && Array.isArray(doc.items)) { win = { base: ep, doc }; break; }
+        } catch (e) {}
+      }
+      if (!win) { discover(); return; }
+      const items = win.doc.items.slice().sort((a, b) => (a.at || 0) - (b.at || 0));
+      if (!primed) {
+        for (const it of items) seen.add(it.id);
+        primed = true;
+        return;
+      }
+      for (const it of items) {
+        if (!it || !it.id || seen.has(it.id)) continue;
+        seen.add(it.id);
+        if (it.exp && Date.now() > it.exp) continue;
+        if (Date.now() - (it.at || 0) > 600000) continue;
+        queue.push({ ...it, base: win.base });
+      }
+      if (queue.length) pump();
+    } finally { polling = false; }
+  }
+  async function boot(){
+    if (!SimliClient && !sdkFailed) {
+      try {
+        const mod = await import("./vendor/simli-client.bundle.js");
+        SimliClient = mod.SimliClient; LogLevel = mod.LogLevel;
+        if (!SimliClient) sdkFailed = true;
+      } catch (e) { sdkFailed = true; }
+    }
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+    } catch (e) {}
+    budgetLoad();
+    await discover();
+    pollQueue();
+    setInterval(pollQueue, 2500);
+    setInterval(discover, 30000);
+  }
+  if (document.readyState === "complete") boot();
+  else window.addEventListener('load', boot);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) pollQueue();
+  });
+})();
+</script>
+<!-- ═══════════ /SHEITY CHAT POP-UP ═══════════ -->
+
 </body>
 </html>
