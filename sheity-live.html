@@ -78,6 +78,13 @@
      sheity-chat-endpoint.json into THIS repo — this page
      discovers the lane from that doc (same origin) and races
      the ends for the freshest queue.
+   - THE STABLE DOOR (later Dec 6, 2026, the silent pop-up
+     fix): the lane ALSO stages the queue + mp3s into
+     Cloudflare KV, served by her worker door
+     (sheity-chat-door.loyalty-watson.workers.dev), and this
+     page races that door FIRST — the tunnels are fallback
+     only. Audio is fetched before she rises; failures hold
+     the item and are logged to the lane via the door's /log.
    - Her FACE is Simli, minted server-side by the newsroom
      minter lane (simli-endpoint.json, same discovery) — only
      the short-lived session token crosses to this page.
@@ -134,6 +141,43 @@ async function discover(){
   const se = epsOf(s); if (se) simliEndpoints = se;
   const c = await fetchDoc("sheity-chat-endpoint.json");
   const ce = epsOf(c); if (ce) chatEndpoints = ce;
+}
+
+/* ---------- the stable door + failure log (Dec 6, 2026) ----------
+   Her queue + answer audio are staged into Cloudflare KV by
+   the lane and served by her own worker door — the door Sheity
+   pattern — FIRST, ahead of the localhost.run tunnels, which
+   kept dying mid-mp3 and leaving her risen but silent. The
+   tunnels remain only as fallback. When an audio fetch or a
+   play() fails on this page, the failure is POSTed to the
+   door's /log; the lane pulls those entries into
+   popup-failures.log, where the house QC reads them. Nothing
+   on this lane fails silently anymore. */
+const CHAT_DOOR = "https://sheity-chat-door.loyalty-watson.workers.dev";
+function logFail(item, stage, err){
+  try {
+    console.error("[sheity-live]", stage, item && item.id, err);
+    fetch(CHAT_DOOR + "/log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item: (item && item.id) || "",
+        stage: stage,
+        error: String((err && err.message) || err || "").slice(0, 200),
+        at: Date.now(),
+        page: location.pathname
+      }),
+      keepalive: true
+    }).catch(() => {});
+  } catch (e) {}
+}
+function chatBases(itemBase){
+  const out = [];
+  const push = u => { if (u && !out.includes(u)) out.push(u); };
+  push(CHAT_DOOR);
+  push(itemBase);
+  for (const ep of (chatEndpoints || [])) push(ep);
+  return out;
 }
 
 /* ---------- the token mint (race the minter ends) ---------- */
@@ -307,17 +351,60 @@ async function lineAudio(url){
     pcm[i] = Math.max(-32767, Math.min(32767, Math.round(data[i] * 32767)));
   return { pcm, blobUrl: URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" })) };
 }
-function playVoice(url){
-  return new Promise(resolve => {
+/* Play her voice aloud. Resolves true if it played, false if
+   it could not. A rejected play() (autoplay) is RETRIED once
+   after an AudioContext resume and LOGGED either way (Dec 6,
+   2026) — it used to resolve as if it had played, which is
+   how a silent pop-up hid. */
+function playVoice(url, item){
+  const attempt = () => new Promise(resolve => {
     let done = false;
-    const finish = () => { if (!done) { done = true; resolve(); } };
-    voiceEl.onended = finish;
-    voiceEl.onerror = finish;
-    setTimeout(finish, 45000);
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    voiceEl.onended = () => finish(true);
+    voiceEl.onerror = () => finish(false);
+    setTimeout(() => finish(true), 45000);
     voiceEl.src = url;
-    const k = voiceEl.play();
-    if (k) k.catch(finish);
+    let k = null;
+    try { k = voiceEl.play(); } catch (e) { finish(false); return; }
+    if (k) k.catch(() => finish(false));
   });
+  return (async () => {
+    if (await attempt()) return true;
+    logFail(item, "play-rejected", "play() rejected or voice element error; retrying once");
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 400));
+    const ok = await attempt();
+    if (!ok) logFail(item, "play-failed", "play() rejected again after retry");
+    return ok;
+  })();
+}
+/* Fetch + decode one answer's audio BEFORE she rises (Dec 6,
+   2026): every door is tried in order, two full rounds, each
+   fetch on a clock. She never rises silent — if no door can
+   deliver the whole mp3, the item HOLDS in the queue and the
+   next poll cycle tries again; the failure is logged, never
+   swallowed. */
+async function fetchAudio(item){
+  const bases = chatBases(item.base);
+  let lastErr = null;
+  for (let round = 1; round <= 2; round++) {
+    for (const base of bases) {
+      try {
+        const got = await Promise.race([
+          lineAudio(base + "/audio/" + item.id + ".mp3"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("audio fetch timeout via " + base)), 20000))
+        ]);
+        if (got) return got;
+        lastErr = new Error("no audio via " + base);
+      } catch (e) { lastErr = e; }
+    }
+    logFail(item, "audio-fetch-round-" + round, lastErr);
+    if (round < 2) await new Promise(r => setTimeout(r, 1500));
+  }
+  return null;
 }
 
 /* ---------- the answer pump ---------- */
@@ -335,7 +422,10 @@ function scheduleDrain(){
     }
   }, 5000);
 }
-async function speakItem(item, base){
+/* Speak one answer whose audio is ALREADY in hand (fetched
+   by the pump before she rose): caption up, face fed, voice
+   played. The caption shows while she speaks, as built. */
+async function speakItem(item, got){
   caption.innerHTML = "";
   const q = document.createElement('span');
   q.className = 'q';
@@ -343,11 +433,8 @@ async function speakItem(item, base){
   caption.appendChild(q);
   caption.appendChild(document.createTextNode(item.text));
   stage.classList.add('on');
-  let got = null;
-  try { got = await lineAudio(base + "/audio/" + item.id + ".mp3"); } catch (e) { got = null; }
-  if (!got) { caption.innerHTML = ""; return; }
   const fed = sessionOpen ? feedPCM(got.pcm) : Promise.resolve();
-  await Promise.all([fed, playVoice(got.blobUrl)]);
+  await Promise.all([fed, playVoice(got.blobUrl, item)]);
   URL.revokeObjectURL(got.blobUrl);
   caption.innerHTML = "";
 }
@@ -356,14 +443,25 @@ async function pump(){
   pumping = true;
   while (armed && queue.length) {
     const item = queue[0];
-    if (item.exp && Date.now() > item.exp) { queue.shift(); continue; }
+    if (item.exp && Date.now() > item.exp) {
+      if (item.heldForAudio)
+        logFail(item, "audio-expired", "answer expired while held for its audio; never spoken");
+      queue.shift(); continue;
+    }
+    /* Audio FIRST, before she rises and before any session
+       opens — she never rises silent (Dec 6, 2026). If no
+       door can deliver the mp3 right now, the item HOLDS at
+       the head of the queue and the next poll cycle retries;
+       fetchAudio has already logged the failure. */
+    const got = await fetchAudio(item);
+    if (!got) { item.heldForAudio = true; break; }
+    queue.shift();
     if (!sessionOpen && !voiceOnly) {
       const res = await openSession();
       if (!res.ok && !res.busy) voiceOnly = true;
-      if (!res.ok && res.busy) break;
+      if (!res.ok && res.busy) { queue.unshift(item); URL.revokeObjectURL(got.blobUrl); break; }
     }
-    queue.shift();
-    await speakItem(item, item.base);
+    await speakItem(item, got);
   }
   pumping = false;
   if (armed) scheduleDrain();
@@ -376,7 +474,10 @@ async function pollQueue(){
   if (!armed || polling) return;
   polling = true;
   try {
-    const eps = chatEndpoints ? chatEndpoints.slice() : [];
+    /* The stable Cloudflare door is raced FIRST (Dec 6,
+       2026); the tunnel ends from the discovery doc are the
+       fallback. chatBases(null) composes that order. */
+    const eps = chatBases(null);
     if (!eps.length) { discover(); return; }
     let win = null;
     for (const ep of eps) {
